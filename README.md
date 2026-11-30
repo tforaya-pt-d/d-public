@@ -1,2 +1,1 @@
-# d-public
-PT test repo: public
+PT recheck same-repo fixture
