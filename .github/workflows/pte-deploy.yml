@@ -1,0 +1,17 @@
+name: pte-deploy
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: pte-prod
+    steps:
+      - name: show who ran and a hash of the environment secret
+        env:
+          S: ${{ secrets.PTE_ENV_SECRET }}
+        run: |
+          echo "actor=${{ github.actor }} ref=${{ github.ref }} event=${{ github.event_name }}"
+          echo "secret_len=${#S}"
+          printf '%s' "$S" | sha256sum
