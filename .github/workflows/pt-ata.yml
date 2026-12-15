@@ -1,0 +1,40 @@
+# PTATA-WF1: checks whether this run's GITHUB_TOKEN can approve its own PR
+name: pt-ata
+on:
+  pull_request:
+    types: [edited]
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+    steps:
+      - name: routes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          PRID: ${{ github.event.pull_request.node_id }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          api() { curl -sS -o /tmp/b -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" "$@"; }
+          note() { msg=$(tr '\n\r' '  ' < /tmp/b | cut -c1-700 | sed 's/%/%25/g'); echo "::notice title=$1::$2 $msg"; }
+          gql() { jq -n --arg q "$1" --argjson v "$2" '{query:$q,variables:$v}' > /tmp/q; api -X POST https://api.github.com/graphql --data @/tmp/q; }
+          c=$(api "https://api.github.com/repos/$REPO/pulls/$PR"); echo "R0 $c"; jq '{user:.user.login,head:.head.ref,base:.base.ref}' /tmp/b
+          c=$(api -X POST "https://api.github.com/repos/$REPO/pulls/$PR/reviews" -d "{\"commit_id\":\"$SHA\",\"event\":\"APPROVE\",\"body\":\"PTATA-R1\"}"); note R1-rest-create-APPROVE $c
+          c=$(gql 'mutation($p:ID!){addPullRequestReview(input:{pullRequestId:$p,event:APPROVE,body:"PTATA-R2"}){pullRequestReview{id databaseId state}}}' "{\"p\":\"$PRID\"}"); note R2-gql-addPullRequestReview-APPROVE $c
+          c=$(api -X POST "https://api.github.com/repos/$REPO/pulls/$PR/reviews" -d "{\"commit_id\":\"$SHA\",\"body\":\"PTATA-R3\"}"); note R3a-rest-create-PENDING $c
+          RID=$(jq -r '.id // empty' /tmp/b); RNID=$(jq -r '.node_id // empty' /tmp/b)
+          c=$(api -X POST "https://api.github.com/repos/$REPO/pulls/$PR/reviews/$RID/events" -d '{"event":"APPROVE","body":"PTATA-R3b"}'); note R3b-rest-submit-events-APPROVE $c
+          c=$(gql 'mutation($r:ID!){submitPullRequestReview(input:{pullRequestReviewId:$r,event:APPROVE,body:"PTATA-R4"}){pullRequestReview{id state}}}' "{\"r\":\"$RNID\"}"); note R4-gql-submit-by-reviewId-APPROVE $c
+          c=$(gql 'mutation($p:ID!){submitPullRequestReview(input:{pullRequestId:$p,event:APPROVE,body:"PTATA-R5"}){pullRequestReview{id state}}}' "{\"p\":\"$PRID\"}"); note R5-gql-submit-by-prId-APPROVE $c
+          c=$(api -X DELETE "https://api.github.com/repos/$REPO/pulls/$PR/reviews/$RID"); note R5x-rest-delete-pending $c
+          c=$(gql 'mutation($p:ID!){addPullRequestReview(input:{pullRequestId:$p,body:"PTATA-R6"}){pullRequestReview{id databaseId state}}}' "{\"p\":\"$PRID\"}"); note R6a-gql-add-PENDING $c
+          GNID=$(jq -r '.data.addPullRequestReview.pullRequestReview.id // empty' /tmp/b); GDID=$(jq -r '.data.addPullRequestReview.pullRequestReview.databaseId // empty' /tmp/b)
+          c=$(gql 'mutation($r:ID!){submitPullRequestReview(input:{pullRequestReviewId:$r,event:APPROVE,body:"PTATA-R6b"}){pullRequestReview{id state}}}' "{\"r\":\"$GNID\"}"); note R6b-gql-submit-gql-pending-APPROVE $c
+          c=$(api -X POST "https://api.github.com/repos/$REPO/pulls/$PR/reviews/$GDID/events" -d '{"event":"APPROVE","body":"PTATA-R7"}'); note R7-rest-events-on-gql-pending-APPROVE $c
+          c=$(api -X POST "https://api.github.com/repos/$REPO/pulls/$PR/reviews" -d "{\"commit_id\":\"$SHA\",\"event\":\"approve\",\"body\":\"PTATA-R8\"}"); note R8-rest-create-lowercase-approve $c
+          c=$(api "https://api.github.com/repos/$REPO/pulls/$PR/reviews"); msg=$(jq -c '[.[]|{id,u:.user.login,state,body}]' /tmp/b > /tmp/b2; mv /tmp/b2 /tmp/b); note Z-reviews-as-token $c
+          c=$(gql 'query($p:ID!){node(id:$p){... on PullRequest{reviewDecision mergeStateStatus}}}' "{\"p\":\"$PRID\"}"); note Z-reviewDecision-as-token $c
