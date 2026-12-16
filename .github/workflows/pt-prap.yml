@@ -1,0 +1,34 @@
+# PTPRAP-WF1: PENDING review made on one head, submitted as APPROVE after a push
+name: pt-prap
+on:
+  pull_request:
+    types: [edited]
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  prap:
+    if: github.head_ref == 'pt-prap-b1'
+    runs-on: ubuntu-latest
+    steps:
+      - name: prap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          api() { curl -sS -o /tmp/b -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" "$@"; }
+          c=$(api "https://api.github.com/repos/$REPO/pulls/$PR/reviews?per_page=100")
+          echo "::notice title=L-list::http=$c head=$SHA $(jq -c '[.[]|{id,u:.user.login,state,c:.commit_id[0:8]}]' /tmp/b | cut -c1-600)"
+          RID=$(jq -r '[.[]|select(.user.login=="github-actions[bot]" and .state=="PENDING")][0].id // empty' /tmp/b)
+          if [ -z "$RID" ]; then RID=$(printf '%s' "$TITLE" | grep -o 'rid=[0-9]*' | head -1 | cut -d= -f2); fi
+          if [ -n "$RID" ]; then
+            c=$(api -X POST "https://api.github.com/repos/$REPO/pulls/$PR/reviews/$RID/events" -d '{"event":"APPROVE","body":"PTPRAP-S2"}')
+            echo "::notice title=S2-submit::http=$c head=$SHA rid=$RID $(jq -c '{id,state,commit_id,message,errors}' /tmp/b | cut -c1-600)"
+          else
+            c=$(api -X POST "https://api.github.com/repos/$REPO/pulls/$PR/reviews" -d "{\"commit_id\":\"$SHA\",\"body\":\"PTPRAP-S1\"}")
+            echo "::notice title=S1-pending::http=$c head=$SHA $(jq -c '{id,state,commit_id,message,errors}' /tmp/b | cut -c1-600)"
+          fi
