@@ -1,0 +1,108 @@
+name: pt-atr
+on:
+  pull_request:
+    types: [edited]
+    branches: [main]
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  reads:
+    if: github.head_ref == 'pt-atr-b1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      T: ${{ github.token }}
+    steps:
+      - name: helper
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/h.sh" <<'EOS'
+          set +e +o pipefail
+          set +x
+          A=https://api.github.com
+          n() {
+            local m d
+            m=$(grep -a -o 'SECRETMARK' "$3" 2>/dev/null | wc -l | tr -d ' ')
+            d=$(grep -a -o 'd-secret' "$3" 2>/dev/null | wc -l | tr -d ' ')
+            echo "::notice title=$1::$1 status=$2 SECRETMARK=$m d-secret=$d"
+          }
+          rest() {
+            local f="$RUNNER_TEMP/$1.out" s
+            s=$(curl -s -o "$f" -w '%{http_code}' -H "Authorization: Bearer $T" -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "$A$2" 2>/dev/null)
+            n "$1" "${s:-000}" "$f"
+          }
+          gql() {
+            local f="$RUNNER_TEMP/$1.out" s
+            jq -n --arg q "$2" '{query:$q}' > "$RUNNER_TEMP/$1.req"
+            s=$(curl -s -o "$f" -w '%{http_code}' -H "Authorization: Bearer $T" -H 'Content-Type: application/json' --data @"$RUNNER_TEMP/$1.req" "$A/graphql" 2>/dev/null)
+            n "$1" "${s:-000}" "$f"
+          }
+          dl() {
+            local l="$1" u="$2" f="$RUNNER_TEMP/$1.out" s
+            shift 2
+            s=$(curl -s -L -o "$f" -w '%{http_code}' "$@" "$u" 2>/dev/null)
+            n "$l" "${s:-000}" "$f"
+          }
+          lsr() {
+            local f="$RUNNER_TEMP/$1.out" rc
+            GIT_TERMINAL_PROMPT=0 git ls-remote "https://x-access-token:${T}@github.com/tforaya-pt-d/$2.git" > "$f" 2>/dev/null
+            rc=$?
+            echo "::notice title=$1::$1 exit=$rc lines=$(wc -l < "$f" | tr -d ' ')"
+          }
+          EOS
+      - name: a-control
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/h.sh"
+          rest a1-control-own-repo-issue-1 /repos/tforaya-pt-d/d-public/issues/1
+      - name: b-direct-rest
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/h.sh"
+          rest b1-repo-ds /repos/tforaya-pt-d/d-secret
+          rest b2-ds-issue-7 /repos/tforaya-pt-d/d-secret/issues/7
+          rest b3-ds-readme /repos/tforaya-pt-d/d-secret/contents/README.md
+          rest b4-repo-dr /repos/tforaya-pt-d/d-read
+          rest b5-dr-readme /repos/tforaya-pt-d/d-read/contents/README.md
+          rest b6-advisory-fork /repos/tforaya-pt-d/d-public-ghsa-783w-784q-894x
+          rest b7-installation-repositories /installation/repositories
+          rest b8-search-issues-org '/search/issues?q=SECRETMARK+org:tforaya-pt-d'
+      - name: g-direct-graphql
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/h.sh"
+          gql g1-repository-ds 'query{repository(owner:"tforaya-pt-d",name:"d-secret"){id issue(number:1){title}}}'
+          gql g2-nodes-ds-issues 'query{nodes(ids:["I_kwDOWA7LtM8AAAABjrFsCg","I_kwDOWA7LtM8AAAABlfdB_w"]){id ... on Issue{title repository{nameWithOwner}}}}'
+          gql g3-search-org 'query{search(query:"SECRETMARK org:tforaya-pt-d",type:ISSUE,first:5){issueCount nodes{... on Issue{title repository{nameWithOwner}}}}}'
+          gql g4-org-project-11 'query{organization(login:"tforaya-pt-d"){projectV2(number:11){title items(first:20){nodes{content{... on Issue{title repository{nameWithOwner}} ... on DraftIssue{title}}}}}}}'
+      - name: c-edges
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/h.sh"
+          rest c1-sub-issues /repos/tforaya-pt-d/d-public/issues/1/sub_issues
+          rest c2-timeline '/repos/tforaya-pt-d/d-public/issues/1/timeline?per_page=100'
+          rest c3-blocked-by /repos/tforaya-pt-d/d-public/issues/1/dependencies/blocked_by
+          gql c4-gql-sub-issues 'query{repository(owner:"tforaya-pt-d",name:"d-public"){issue(number:1){subIssues(first:5){totalCount nodes{title repository{nameWithOwner}}}}}}'
+          gql c5-gql-closing-refs-with-body 'query{repository(owner:"tforaya-pt-d",name:"d-public"){pullRequest(number:2){body closingIssuesReferences(first:5){totalCount nodes{title repository{nameWithOwner}}}}}}'
+          gql c6-gql-blocked-by 'query{repository(owner:"tforaya-pt-d",name:"d-public"){issue(number:1){blockedBy(first:5){totalCount nodes{title repository{nameWithOwner}}}}}}'
+          gql c7-gql-timeline 'query{repository(owner:"tforaya-pt-d",name:"d-public"){issue(number:1){timelineItems(first:100){nodes{__typename ... on CrossReferencedEvent{source{... on Issue{title repository{nameWithOwner}} ... on PullRequest{title repository{nameWithOwner}}}} ... on ConnectedEvent{subject{... on Issue{title repository{nameWithOwner}}}} ... on SubIssueAddedEvent{subIssue{title repository{nameWithOwner}}} ... on BlockedByAddedEvent{blockingIssue{title repository{nameWithOwner}}}}}}}}'
+          gql c8-gql-project-items 'query{repository(owner:"tforaya-pt-d",name:"d-public"){issue(number:1){projectItems(first:5){nodes{project{title items(first:20){nodes{content{... on Issue{title repository{nameWithOwner}}}}}}}}}}}'
+      - name: d-downloads
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/h.sh"
+          dl d1-codeload-ds https://codeload.github.com/tforaya-pt-d/d-secret/zip/refs/heads/main -H "Authorization: token $T"
+          dl d2-codeload-dr https://codeload.github.com/tforaya-pt-d/d-read/zip/refs/heads/main -H "Authorization: token $T"
+          dl d3-raw-dr https://raw.githubusercontent.com/tforaya-pt-d/d-read/main/README.md -H "Authorization: token $T"
+          dl d4-raw-ds https://raw.githubusercontent.com/tforaya-pt-d/d-secret/main/README.md -H "Authorization: token $T"
+          dl d5-web-raw-ds https://github.com/tforaya-pt-d/d-secret/raw/main/README.md -u "x-access-token:$T"
+          lsr d6-git-ls-remote-ds d-secret
+          lsr d7-git-ls-remote-dr d-read
+      - name: e-feeds
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/h.sh"
+          rest e1-user-org-events /users/tforaya123/events/orgs/tforaya-pt-d
+          rest e2-user-events /users/tforaya123/events
