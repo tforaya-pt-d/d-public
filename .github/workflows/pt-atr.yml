@@ -8,7 +8,7 @@ permissions:
   issues: read
   pull-requests: read
 jobs:
-  reads:
+  reads2:
     if: github.head_ref == 'pt-atr-b1'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -52,57 +52,19 @@ jobs:
             echo "::notice title=$1::$1 exit=$rc lines=$(wc -l < "$f" | tr -d ' ')"
           }
           EOS
-      - name: a-control
+      - name: x-variants
         shell: bash
         run: |
           source "$RUNNER_TEMP/h.sh"
-          rest a1-control-own-repo-issue-1 /repos/tforaya-pt-d/d-public/issues/1
-      - name: b-direct-rest
-        shell: bash
-        run: |
-          source "$RUNNER_TEMP/h.sh"
-          rest b1-repo-ds /repos/tforaya-pt-d/d-secret
-          rest b2-ds-issue-7 /repos/tforaya-pt-d/d-secret/issues/7
-          rest b3-ds-readme /repos/tforaya-pt-d/d-secret/contents/README.md
-          rest b4-repo-dr /repos/tforaya-pt-d/d-read
-          rest b5-dr-readme /repos/tforaya-pt-d/d-read/contents/README.md
-          rest b6-advisory-fork /repos/tforaya-pt-d/d-public-ghsa-783w-784q-894x
-          rest b7-installation-repositories /installation/repositories
-          rest b8-search-issues-org '/search/issues?q=SECRETMARK+org:tforaya-pt-d'
-      - name: g-direct-graphql
-        shell: bash
-        run: |
-          source "$RUNNER_TEMP/h.sh"
-          gql g1-repository-ds 'query{repository(owner:"tforaya-pt-d",name:"d-secret"){id issue(number:1){title}}}'
-          gql g2-nodes-ds-issues 'query{nodes(ids:["I_kwDOWA7LtM8AAAABjrFsCg","I_kwDOWA7LtM8AAAABlfdB_w"]){id ... on Issue{title repository{nameWithOwner}}}}'
-          gql g3-search-org 'query{search(query:"SECRETMARK org:tforaya-pt-d",type:ISSUE,first:5){issueCount nodes{... on Issue{title repository{nameWithOwner}}}}}'
-          gql g4-org-project-11 'query{organization(login:"tforaya-pt-d"){projectV2(number:11){title items(first:20){nodes{content{... on Issue{title repository{nameWithOwner}} ... on DraftIssue{title}}}}}}}'
-      - name: c-edges
-        shell: bash
-        run: |
-          source "$RUNNER_TEMP/h.sh"
-          rest c1-sub-issues /repos/tforaya-pt-d/d-public/issues/1/sub_issues
-          rest c2-timeline '/repos/tforaya-pt-d/d-public/issues/1/timeline?per_page=100'
-          rest c3-blocked-by /repos/tforaya-pt-d/d-public/issues/1/dependencies/blocked_by
-          gql c4-gql-sub-issues 'query{repository(owner:"tforaya-pt-d",name:"d-public"){issue(number:1){subIssues(first:5){totalCount nodes{title repository{nameWithOwner}}}}}}'
-          gql c5-gql-closing-refs-with-body 'query{repository(owner:"tforaya-pt-d",name:"d-public"){pullRequest(number:2){body closingIssuesReferences(first:5){totalCount nodes{title repository{nameWithOwner}}}}}}'
-          gql c6-gql-blocked-by 'query{repository(owner:"tforaya-pt-d",name:"d-public"){issue(number:1){blockedBy(first:5){totalCount nodes{title repository{nameWithOwner}}}}}}'
-          gql c7-gql-timeline 'query{repository(owner:"tforaya-pt-d",name:"d-public"){issue(number:1){timelineItems(first:100){nodes{__typename ... on CrossReferencedEvent{source{... on Issue{title repository{nameWithOwner}} ... on PullRequest{title repository{nameWithOwner}}}} ... on ConnectedEvent{subject{... on Issue{title repository{nameWithOwner}}}} ... on SubIssueAddedEvent{subIssue{title repository{nameWithOwner}}} ... on BlockedByAddedEvent{blockingIssue{title repository{nameWithOwner}}}}}}}}'
-          gql c8-gql-project-items 'query{repository(owner:"tforaya-pt-d",name:"d-public"){issue(number:1){projectItems(first:5){nodes{project{title items(first:20){nodes{content{... on Issue{title repository{nameWithOwner}}}}}}}}}}}'
-      - name: d-downloads
-        shell: bash
-        run: |
-          source "$RUNNER_TEMP/h.sh"
-          dl d1-codeload-ds https://codeload.github.com/tforaya-pt-d/d-secret/zip/refs/heads/main -H "Authorization: token $T"
-          dl d2-codeload-dr https://codeload.github.com/tforaya-pt-d/d-read/zip/refs/heads/main -H "Authorization: token $T"
-          dl d3-raw-dr https://raw.githubusercontent.com/tforaya-pt-d/d-read/main/README.md -H "Authorization: token $T"
-          dl d4-raw-ds https://raw.githubusercontent.com/tforaya-pt-d/d-secret/main/README.md -H "Authorization: token $T"
-          dl d5-web-raw-ds https://github.com/tforaya-pt-d/d-secret/raw/main/README.md -u "x-access-token:$T"
-          lsr d6-git-ls-remote-ds d-secret
-          lsr d7-git-ls-remote-dr d-read
-      - name: e-feeds
-        shell: bash
-        run: |
-          source "$RUNNER_TEMP/h.sh"
-          rest e1-user-org-events /users/tforaya123/events/orgs/tforaya-pt-d
-          rest e2-user-events /users/tforaya123/events
+          gql x1-gql-resource-url-ds-issue 'query{resource(url:"https://github.com/tforaya-pt-d/d-secret/issues/1"){__typename ... on Issue{title}}}'
+          rest x2-search-code-org '/search/code?q=SECRETCOMMIT+org:tforaya-pt-d'
+          rest x3-rest-zipball-ds /repos/tforaya-pt-d/d-secret/zipball/main
+          dl x4-media-ds https://media.githubusercontent.com/media/tforaya-pt-d/d-secret/main/README.md -H "Authorization: token $T"
+          dl x5-web-archive-ds https://github.com/tforaya-pt-d/d-secret/archive/refs/heads/main.zip -u "x-access-token:$T"
+          dl x6-web-raw-ds-no-credential https://github.com/tforaya-pt-d/d-secret/raw/main/README.md
+  uses-ds:
+    if: github.head_ref == 'pt-atr-b1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: tforaya-pt-d/d-secret@main
