@@ -1,0 +1,20 @@
+name: pt-aac
+on:
+  push:
+    branches: [pt-aac-b1]
+permissions:
+  contents: read
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir out && echo "PTAAC-artifact-v3w8" > out/a.txt && echo "PTAAC-cache-v3w8" > out/c.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ptaac-art
+          path: out/a.txt
+          retention-days: 1
+      - uses: actions/cache/save@v4
+        with:
+          path: out/c.txt
+          key: ptaac-key-v3w8
